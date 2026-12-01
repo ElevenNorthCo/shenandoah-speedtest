@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import * as Cesium from 'cesium';
 import 'cesium/Build/Cesium/Widgets/widgets.css';
 import { publicSupabase, PUBLIC_SPEED_RESULT_COLUMNS, type SpeedResult } from '../lib/supabase';
-import { VALLEY_TOWNS } from '../lib/geocode';
+import { VALLEY_TOWNS, type TownInfo } from '../lib/geocode';
 
 // Set Cesium Ion access token for World Imagery + World Terrain
 Cesium.Ion.defaultAccessToken = import.meta.env.VITE_CESIUM_ION_TOKEN as string;
@@ -34,6 +34,7 @@ export interface FocusTarget {
 interface CesiumGlobeProps {
   newResultId?: string;
   focusTarget?: FocusTarget;
+  testTown?: TownInfo | null;
 }
 
 // ── Pure helpers (ported from SpeedMap) ──────────────────────────────────────────
@@ -190,7 +191,7 @@ const LABELED_TOWNS = new Set([
 // The valley runs SSW→NNE; camera faces NNE up the corridor for all fly-ins
 const VALLEY_HEADING_DEG = 20;
 
-export function CesiumGlobe({ newResultId, focusTarget }: CesiumGlobeProps) {
+export function CesiumGlobe({ newResultId, focusTarget, testTown }: CesiumGlobeProps) {
   const outerRef = useRef<HTMLDivElement>(null);
   const cesiumContainerRef = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<Cesium.Viewer | null>(null);
@@ -199,6 +200,8 @@ export function CesiumGlobe({ newResultId, focusTarget }: CesiumGlobeProps) {
   const pendingHighlightRef = useRef<string | undefined>(undefined);
   const townLabelsRef = useRef<Cesium.Entity[]>([]);
   const flyInFiredRef = useRef(false);
+  const flightDelayRef = useRef<number | null>(null);
+  const flightVersionRef = useRef(0);
   const spinCallbackRef = useRef<Cesium.Event.RemoveCallback | null>(null);
   const isMobileRef = useRef(window.innerWidth < 768);
   const handlerRef = useRef<Cesium.ScreenSpaceEventHandler | null>(null);
@@ -206,6 +209,7 @@ export function CesiumGlobe({ newResultId, focusTarget }: CesiumGlobeProps) {
 
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
   const [popup, setPopup] = useState<PopupState | null>(null);
+  const [renderError, setRenderError] = useState<Error | null>(null);
 
   // Track resize for mobile detection
   useEffect(() => {
@@ -433,6 +437,11 @@ export function CesiumGlobe({ newResultId, focusTarget }: CesiumGlobeProps) {
       spinCallbackRef.current();
       spinCallbackRef.current = null;
     }
+    if (flightDelayRef.current !== null) {
+      window.clearTimeout(flightDelayRef.current);
+      flightDelayRef.current = null;
+    }
+    flightVersionRef.current++;
     viewer.camera.cancelFlight();
   }, []);
 
@@ -445,6 +454,13 @@ export function CesiumGlobe({ newResultId, focusTarget }: CesiumGlobeProps) {
     const corridorHeading = Cesium.Math.toRadians(VALLEY_HEADING_DEG);
 
     interruptIntro();
+
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      flyToFinalFraming(lat, lng, 0);
+      return;
+    }
+    const flightVersion = flightVersionRef.current;
+    const isCurrent = () => viewerRef.current === viewer && flightVersionRef.current === flightVersion;
 
     // Snap out to space above the eastern seaboard so the dive always
     // starts from orbit, no matter where the camera was.
@@ -459,7 +475,9 @@ export function CesiumGlobe({ newResultId, focusTarget }: CesiumGlobeProps) {
 
     // Small hold so the page's smooth scroll can bring the globe into view
     // before the dive begins.
-    window.setTimeout(() => {
+    flightDelayRef.current = window.setTimeout(() => {
+      flightDelayRef.current = null;
+      if (!isCurrent()) return;
       // Phase 1: dive from orbit to high above the valley's southern
       // gateway, already facing NNE up the corridor
       viewer.camera.flyTo({
@@ -472,6 +490,7 @@ export function CesiumGlobe({ newResultId, focusTarget }: CesiumGlobeProps) {
         duration: 3.0,
         easingFunction: Cesium.EasingFunction.QUADRATIC_IN_OUT,
         complete: () => {
+          if (!isCurrent()) return;
           // Phase 2: run up the valley corridor, ridges sliding past on
           // both sides, ending just short of the town
           viewer.camera.flyTo({
@@ -488,7 +507,7 @@ export function CesiumGlobe({ newResultId, focusTarget }: CesiumGlobeProps) {
             duration: 3.0,
             easingFunction: Cesium.EasingFunction.QUADRATIC_IN_OUT,
             // Phase 3: settle into the final framing over the town
-            complete: () => flyToFinalFraming(lat, lng, 2.5),
+            complete: () => { if (isCurrent()) flyToFinalFraming(lat, lng, 2.5); },
           });
         },
       });
@@ -557,9 +576,13 @@ export function CesiumGlobe({ newResultId, focusTarget }: CesiumGlobeProps) {
 
     viewerRef.current = viewer;
     viewerReadyRef.current = true;
+    flyInFiredRef.current = false;
 
-    // Start slow globe rotation
-    startSpin();
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) startSpin();
+
+    const removeRenderError = viewer.scene.renderError.addEventListener(() => {
+      setRenderError(new Error('The 3D community map could not render.'));
+    });
 
     // Add town name labels
     renderTownLabels();
@@ -609,6 +632,8 @@ export function CesiumGlobe({ newResultId, focusTarget }: CesiumGlobeProps) {
     preRenderRef.current = removePreRender;
 
     return () => {
+      interruptIntro();
+      removeRenderError();
       if (spinCallbackRef.current) spinCallbackRef.current();
       spinCallbackRef.current = null;
       eventHandler.destroy();
@@ -630,7 +655,7 @@ export function CesiumGlobe({ newResultId, focusTarget }: CesiumGlobeProps) {
   // ── IntersectionObserver — trigger fly-in when globe scrolls into view ────
   useEffect(() => {
     const el = outerRef.current;
-    if (!el) return;
+    if (!el || typeof IntersectionObserver === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
@@ -648,6 +673,26 @@ export function CesiumGlobe({ newResultId, focusTarget }: CesiumGlobeProps) {
     return () => observer.disconnect();
   }, [triggerFlyIn]);
 
+  // A completed test uses the existing town centroid without publishing a pin.
+  useEffect(() => {
+    if (testTown === undefined || !viewerReadyRef.current) return;
+    const viewer = viewerRef.current;
+    if (!viewer) return;
+
+    const town = testTown ? VALLEY_TOWNS.find(t => t.town === testTown.town && t.region === testTown.region) : null;
+    if (town) {
+      cinematicFlyToResult(town.lat, town.lng);
+    } else {
+      interruptIntro();
+      viewer.camera.flyTo({
+        destination: Cesium.Cartesian3.fromDegrees(-79.1, 38.3, isMobileRef.current ? 130000 : 110000),
+        orientation: { heading: 0, pitch: Cesium.Math.toRadians(-80), roll: 0 },
+        duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 3,
+      });
+    }
+    return () => interruptIntro();
+  }, [testTown, cinematicFlyToResult, interruptIntro]);
+
   // ── Handle new result submitted ───────────────────────────────────────────
   useEffect(() => {
     if (!newResultId) return;
@@ -656,6 +701,7 @@ export function CesiumGlobe({ newResultId, focusTarget }: CesiumGlobeProps) {
       pendingHighlightRef.current = newResultId;
     }
 
+    let current = true;
     const refresh = async () => {
       const { data, error } = await publicSupabase
         .from('speed_results')
@@ -665,6 +711,7 @@ export function CesiumGlobe({ newResultId, focusTarget }: CesiumGlobeProps) {
         .order('created_at', { ascending: false })
         .limit(200);
 
+      if (!current) return;
       if (error) {
         console.error('[CesiumGlobe] Refresh fetch error:', error);
         return;
@@ -680,14 +727,15 @@ export function CesiumGlobe({ newResultId, focusTarget }: CesiumGlobeProps) {
         const targetCluster = clusters.find(c =>
           c.results.some(r => r.id === newResultId)
         );
-        if (targetCluster && viewerRef.current) {
+        if (targetCluster && viewerRef.current && testTown === undefined) {
           cinematicFlyToResult(targetCluster.lat, targetCluster.lng);
         }
       }
     };
 
     void refresh();
-  }, [newResultId, renderMarkers, cinematicFlyToResult]);
+    return () => { current = false; };
+  }, [newResultId, renderMarkers, cinematicFlyToResult, testTown]);
 
   // ── Fly to a leaderboard-selected result's town ──────────────────────────
   useEffect(() => {
@@ -718,8 +766,10 @@ export function CesiumGlobe({ newResultId, focusTarget }: CesiumGlobeProps) {
 
     // The leaderboard already opens an individual result card. Opening the
     // town-cluster popup here as well stacked two overlays on mobile.
-    flyToFinalFraming(lat, lng, 3.0);
+    flyToFinalFraming(lat, lng, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 3);
   }, [focusTarget, interruptIntro, flyToFinalFraming]);
+
+  if (renderError) throw renderError;
 
   return (
     <div
@@ -728,7 +778,6 @@ export function CesiumGlobe({ newResultId, focusTarget }: CesiumGlobeProps) {
         position: 'relative',
         width: '100%',
         height: '100%',
-        minHeight: 400,
         borderRadius: '12px',
         overflow: 'hidden',
       }}

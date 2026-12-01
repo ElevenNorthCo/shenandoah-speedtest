@@ -1,16 +1,31 @@
 import { useState, useCallback, useRef } from 'react';
 import { runSpeedTest, type SpeedTestResult, type TestPhase, type TestProgress } from '../lib/speedtest';
 import { detectIsp, matchCarrier, type IspInfo } from '../lib/ispDetect';
-import { reverseGeocode, snapToNearestTown, type TownInfo } from '../lib/geocode';
+import { snapToNearestTown, VALLEY_TOWNS, type TownInfo } from '../lib/geocode';
 
-// Geographic center of the Shenandoah Valley — last-resort fallback
-// so every result always has a coordinate and appears on the map
-const VALLEY_CENTER: TownInfo = {
-  town: 'Shenandoah Valley',
-  region: 'VA',
-  lat: 38.72,
-  lng: -78.85,
-};
+// Only return a known town centroid. A generic result from the legacy helper
+// carries the input coordinates, so never use it for framing or submission.
+function resolveCoarseTown(lat: number | null, lng: number | null): TownInfo | null {
+  if (lat === null || lng === null || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  const nearest = snapToNearestTown(lat, lng);
+  return VALLEY_TOWNS.includes(nearest) ? nearest : null;
+}
+
+function detectPosition(): Promise<GeolocationPosition | null> {
+  if (!navigator.geolocation) return Promise.resolve(null);
+  return new Promise(resolve => {
+    // Browser timeouts may not include time spent waiting for permission.
+    const timeout = window.setTimeout(() => resolve(null), 8000);
+    const finish = (position: GeolocationPosition | null) => {
+      window.clearTimeout(timeout);
+      resolve(position);
+    };
+    navigator.geolocation.getCurrentPosition(finish, () => finish(null), {
+      timeout: 8000,
+      maximumAge: 60000,
+    });
+  });
+}
 
 export interface SpeedTestState {
   phase: TestPhase;
@@ -58,20 +73,12 @@ export function useSpeedTest() {
 
     try {
       // Kick off location/ISP detection in parallel with the test
-      const locationPromise = navigator.geolocation
-        ? new Promise<GeolocationPosition | null>(resolve => {
-            navigator.geolocation.getCurrentPosition(resolve, () => resolve(null), {
-              timeout: 8000,
-              maximumAge: 60000,
-            });
-          })
-        : Promise.resolve(null);
-
+      const locationPromise = detectPosition();
       const ispPromise = detectIsp();
 
       // Run the speed test
       const result = await runSpeedTest((progress: TestProgress) => {
-        if (abortRef.current) return;
+        if (abortRef.current || progress.phase === 'complete') return;
         setState(prev => {
           const next: SpeedTestState = {
             ...prev,
@@ -100,18 +107,10 @@ export function useSpeedTest() {
       // Get ISP and location results
       const [position, ispInfo] = await Promise.all([locationPromise, ispPromise]);
 
-      let townInfo: TownInfo;
-      if (position) {
-        // Best source: browser GPS
-        townInfo = await reverseGeocode(position.coords.latitude, position.coords.longitude);
-      } else if (ispInfo.lat && ispInfo.lng) {
-        // Good fallback: ISP-detected location
-        townInfo = await reverseGeocode(ispInfo.lat, ispInfo.lng);
-      } else {
-        // Last resort: snap to nearest known Valley town using a central coordinate.
-        // This ensures every result has a lat/lng and shows on the map.
-        townInfo = snapToNearestTown(VALLEY_CENTER.lat, VALLEY_CENTER.lng);
-      }
+      if (abortRef.current) return;
+      const townInfo = position
+        ? resolveCoarseTown(position.coords.latitude, position.coords.longitude)
+        : resolveCoarseTown(ispInfo.lat, ispInfo.lng);
 
       const detectedCarrier = matchCarrier(ispInfo.isp);
 
@@ -119,6 +118,8 @@ export function useSpeedTest() {
         ...prev,
         phase: 'complete',
         progress: 100,
+        statusMessage: 'ANALYSIS COMPLETE',
+        currentMbps: result.downloadMbps,
         result,
         ispInfo,
         townInfo,

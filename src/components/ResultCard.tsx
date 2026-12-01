@@ -11,6 +11,7 @@ interface ResultCardProps {
   townInfo: TownInfo | null;
   detectedCarrier: string;
   onRetry: () => void;
+  showSpeedStats?: boolean;
   onSubmitted?: (id: string) => void;
 }
 
@@ -63,7 +64,7 @@ function SpeedBlock({ label, value, unit }: { label: string; value: string; unit
   );
 }
 
-export function ResultCard({ result, ispInfo, townInfo, detectedCarrier, onRetry, onSubmitted }: ResultCardProps) {
+export function ResultCard({ result, ispInfo, townInfo, detectedCarrier, onRetry, onSubmitted, showSpeedStats = true }: ResultCardProps) {
   const [submitted, setSubmitted] = useState(false);
 
   const handleSubmitted = (id: string) => {
@@ -86,7 +87,7 @@ export function ResultCard({ result, ispInfo, townInfo, detectedCarrier, onRetry
       }}
     >
       {/* Speed stats row */}
-      <div style={{
+      {showSpeedStats && <div style={{
         display: 'flex',
         gap: '16px',
         marginBottom: '24px',
@@ -110,7 +111,7 @@ export function ResultCard({ result, ispInfo, townInfo, detectedCarrier, onRetry
           value={String(result.pingMs)}
           unit="ms"
         />
-      </div>
+      </div>}
 
       {/* ISP info */}
       {ispInfo?.isp && ispInfo.isp !== 'Unknown' && (

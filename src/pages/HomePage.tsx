@@ -1,12 +1,14 @@
-import { lazy, Suspense, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { SpeedGauge } from '../components/SpeedGauge';
 import { ResultCard } from '../components/ResultCard';
+import { GlobeBoundary } from '../components/GlobeBoundary';
 import type { FocusTarget } from '../components/CesiumGlobe';
 import type { SpeedResult } from '../lib/supabase';
 import { Leaderboard } from '../components/Leaderboard';
 import { SEOHead } from '../components/SEOHead';
 import { useSpeedTest } from '../hooks/useSpeedTest';
+import { isCompleteSpeedTest } from '../lib/speedtest';
 import { useServerInfo } from '../hooks/useServerInfo';
 import { useLiveStats, useCarrierStats, useTownStats } from '../hooks/useStats';
 import { generateCanonicalUrl, generateHomeStructuredData, HOME_FAQS } from '../lib/seo';
@@ -16,6 +18,13 @@ const CesiumGlobe = lazy(() =>
   import('../components/CesiumGlobe').then((module) => ({ default: module.CesiumGlobe })),
 );
 const homeStructuredData = generateHomeStructuredData();
+
+function scrollToSection(element: HTMLElement | null) {
+  element?.scrollIntoView({
+    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+    block: 'start',
+  });
+}
 
 function getSpeedColor(mbps: number): string {
   if (mbps >= 100) return '#00FFB2';
@@ -48,12 +57,14 @@ export function HomePage() {
   const { data: towns, loading: townsLoading } = useTownStats();
   const [townSearch, setTownSearch] = useState('');
   const mapSectionRef = useRef<HTMLElement>(null);
+  const heroSectionRef = useRef<HTMLElement>(null);
+  const resultHeadingRef = useRef<HTMLHeadingElement>(null);
 
   const [focusTarget, setFocusTarget] = useState<FocusTarget | undefined>();
 
   const handleSubmitted = (id: string) => {
     setNewResultId(id);
-    mapSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    scrollToSection(mapSectionRef.current);
   };
 
   const handleLeaderboardSelect = (result: SpeedResult) => {
@@ -61,7 +72,15 @@ export function HomePage() {
   };
 
   const isTesting = state.phase !== 'idle' && state.phase !== 'complete' && state.phase !== 'error';
-  const showResult = state.phase === 'complete' && state.result !== null;
+  const completedResult = state.phase === 'complete' ? state.result : null;
+
+  const postableResult = completedResult && isCompleteSpeedTest(completedResult) ? completedResult : null;
+
+  useEffect(() => {
+    if (!completedResult) return;
+    resultHeadingRef.current?.focus({ preventScroll: true });
+    scrollToSection(mapSectionRef.current);
+  }, [completedResult]);
 
   const handleRunTest = () => {
     reset();
@@ -69,7 +88,13 @@ export function HomePage() {
     void startTest();
   };
 
-  const handleRetry = () => { reset(); };
+  const handleRetry = () => {
+    const hero = heroSectionRef.current;
+    reset();
+    setNewResultId(undefined);
+    hero?.querySelector('button')?.focus({ preventScroll: true });
+    scrollToSection(hero);
+  };
 
   const buttonLabel = isTesting
     ? `TESTING... ${Math.round(state.progress)}%`
@@ -94,14 +119,7 @@ export function HomePage() {
       />
 
       {/* Hero Section */}
-      <section style={{
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 'clamp(28px, 6vw, 48px) 16px 40px',
-        gap: '20px',
-      }}>
+      <section ref={heroSectionRef} className="speedtest-hero test-scroll-target">
         <h1 style={{
           display: 'flex',
           flexDirection: 'column',
@@ -167,78 +185,20 @@ export function HomePage() {
           )}
         </div>
 
-        <div className="opacity-0-init animate-fade-in-up animate-delay-200" style={{ width: '100%', display: 'flex', justifyContent: 'center' }}>
-          <SpeedGauge
-            phase={state.phase}
-            progress={state.progress}
-            currentMbps={state.currentMbps}
-            statusMessage={state.statusMessage}
-            finalResult={state.result?.downloadMbps}
-            livePing={state.livePing}
-            liveDownload={state.liveDownload}
-            liveUpload={state.liveUpload}
-            pingSamples={state.pingSamples}
-            downloadSamples={state.downloadSamples}
-            uploadSamples={state.uploadSamples}
-            ipAddress={state.ispInfo?.ip || serverInfo?.ip || null}
-            ispLabel={
-              state.detectedCarrier && state.detectedCarrier !== 'Other'
-                ? formatCarrierShort(state.detectedCarrier)
-                : state.ispInfo?.isp ?? null
-            }
-          />
-        </div>
-
-        <div className="opacity-0-init animate-fade-in-up animate-delay-400">
-          <button
-            onClick={handleRunTest}
-            disabled={isTesting}
-            style={{
-              fontFamily: "'Rajdhani', sans-serif",
-              fontSize: '1.25rem',
-              fontWeight: 700,
-              letterSpacing: '0.15em',
-              textTransform: 'uppercase',
-              padding: '16px 48px',
-              background: isTesting
-                ? `linear-gradient(90deg, #00FFB215 ${state.progress}%, transparent ${state.progress}%)`
-                : 'transparent',
-              color: 'var(--accent-signal)',
-              border: '2px solid var(--accent-signal)',
-              borderRadius: '4px',
-              cursor: isTesting ? 'not-allowed' : 'pointer',
-              position: 'relative',
-              overflow: 'hidden',
-              transition: 'background 0.1s linear, box-shadow 0.3s ease',
-              minWidth: '260px',
-            }}
-            onMouseEnter={(e) => {
-              if (!isTesting) {
-                (e.currentTarget as HTMLButtonElement).style.background = '#00FFB210';
-                (e.currentTarget as HTMLButtonElement).style.boxShadow = '0 0 30px #00FFB240';
-              }
-            }}
-            onMouseLeave={(e) => {
-              if (!isTesting) {
-                (e.currentTarget as HTMLButtonElement).style.background = 'transparent';
-                (e.currentTarget as HTMLButtonElement).style.boxShadow = 'none';
-              }
-            }}
-            onMouseDown={(e) => {
-              if (!isTesting) {
-                (e.currentTarget as HTMLButtonElement).style.transform = 'scale(0.97)';
-              }
-            }}
-            onMouseUp={(e) => {
-              (e.currentTarget as HTMLButtonElement).style.transform = 'scale(1)';
-            }}
-          >
-            {buttonLabel}
-          </button>
-        </div>
+        <button
+          type="button"
+          className="run-speed-test-button"
+          onClick={handleRunTest}
+          disabled={isTesting}
+          style={isTesting ? {
+            background: `linear-gradient(90deg, #00FFB215 ${state.progress}%, transparent ${state.progress}%)`,
+          } : undefined}
+        >
+          {buttonLabel}
+        </button>
 
         {state.phase === 'error' && state.error && (
-          <div style={{
+          <div role="alert" style={{
             background: '#FF444415',
             border: '1px solid #FF444430',
             borderRadius: '10px',
@@ -256,18 +216,28 @@ export function HomePage() {
           </div>
         )}
 
-        {showResult && state.result && (
-          <div style={{ width: '100%', maxWidth: '640px' }}>
-            <ResultCard
-              result={state.result}
-              ispInfo={state.ispInfo}
-              townInfo={state.townInfo}
-              detectedCarrier={state.detectedCarrier}
-              onRetry={handleRetry}
-              onSubmitted={handleSubmitted}
-            />
-          </div>
-        )}
+        <div className="opacity-0-init animate-fade-in-up animate-delay-200" style={{ width: '100%', display: 'flex', justifyContent: 'center' }}>
+          <SpeedGauge
+            phase={state.phase}
+            progress={state.progress}
+            currentMbps={state.currentMbps}
+            statusMessage={state.statusMessage}
+            finalResult={state.result?.downloadMbps ?? undefined}
+            livePing={state.livePing}
+            liveDownload={state.liveDownload}
+            liveUpload={state.liveUpload}
+            pingSamples={state.pingSamples}
+            downloadSamples={state.downloadSamples}
+            uploadSamples={state.uploadSamples}
+            ipAddress={state.ispInfo?.ip || serverInfo?.ip || null}
+            ispLabel={
+              state.detectedCarrier && state.detectedCarrier !== 'Other'
+                ? formatCarrierShort(state.detectedCarrier)
+                : state.ispInfo?.isp ?? null
+            }
+          />
+        </div>
+
       </section>
 
       {/* ═══ "Why This Matters" Banner ═══ */}
@@ -354,36 +324,58 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* Map + Leaderboard Section */}
-      <section
-        ref={mapSectionRef}
-        className="opacity-0-init animate-fade-in animate-delay-600 map-lb-grid"
-        style={{
-          display: 'grid',
-          gridTemplateColumns: '60% 40%',
-          gap: '0',
-          height: '600px',
-          borderBottom: '1px solid var(--border-subtle)',
-        }}
-      >
-        <div className="map-panel" style={{
-          borderRight: '1px solid var(--border-subtle)',
-          padding: '16px',
-          height: '100%',
-        }}>
-          <Suspense fallback={(
-            <div style={{ display: 'grid', placeItems: 'center', height: '100%', color: 'var(--text-ghost)', fontFamily: "'Space Mono', monospace", fontSize: '0.75rem' }}>
-              LOADING 3D COMMUNITY MAP…
+      {/* The private result and community map share one scroll destination. */}
+      <section ref={mapSectionRef} className="test-scroll-target" aria-label="Speed test results and community map">
+        {completedResult && (
+          <div className="test-map-summary">
+            <div>
+              <h2 ref={resultHeadingRef} tabIndex={-1}>Your test results</h2>
+              <p>
+                {state.townInfo
+                  ? `Map area: ${state.townInfo.town}, ${state.townInfo.region}.`
+                  : 'Your town couldn’t be identified; the map uses the Valley overview.'}
+                {' '}{newResultId ? 'Result submitted to the community.'
+                  : postableResult ? 'Nothing is posted unless you submit below.'
+                  : 'This test couldn’t measure everything. Test again to share a complete result.'}
+              </p>
             </div>
-          )}>
-            <CesiumGlobe newResultId={newResultId} focusTarget={focusTarget} />
-          </Suspense>
-        </div>
-        <div
-          className="opacity-0-init animate-fade-in animate-delay-800 lb-panel"
-          style={{ padding: '16px', height: '100%', overflow: 'hidden' }}
-        >
-          <Leaderboard onSelectResult={handleLeaderboardSelect} />
+            <dl className="test-map-metrics">
+              <div><dt>Download</dt><dd>{completedResult.downloadMbps === null ? 'Couldn’t measure' : `${completedResult.downloadMbps.toFixed(1)} Mbps`}</dd></div>
+              <div><dt>Upload</dt><dd>{completedResult.uploadMbps === null ? 'Couldn’t measure' : `${completedResult.uploadMbps.toFixed(1)} Mbps`}</dd></div>
+              <div><dt>Ping</dt><dd>{completedResult.pingMs === null ? 'Couldn’t measure' : `${completedResult.pingMs} ms`}</dd></div>
+            </dl>
+            <button className="test-map-retry" type="button" onClick={handleRetry}>Test again</button>
+          </div>
+        )}
+
+        <div className="map-lb-grid">
+          <div className="map-panel">
+            <GlobeBoundary>
+              <Suspense fallback={<p className="test-map-placeholder">Loading 3D community map…</p>}>
+                <CesiumGlobe
+                  newResultId={newResultId}
+                  focusTarget={focusTarget}
+                  testTown={completedResult ? state.townInfo : undefined}
+                />
+              </Suspense>
+            </GlobeBoundary>
+          </div>
+          {postableResult && (
+            <div className="test-map-post">
+              <ResultCard
+                result={postableResult}
+                ispInfo={state.ispInfo}
+                townInfo={state.townInfo}
+                detectedCarrier={state.detectedCarrier}
+                onRetry={handleRetry}
+                onSubmitted={handleSubmitted}
+                showSpeedStats={false}
+              />
+            </div>
+          )}
+          <div className="lb-panel">
+            <Leaderboard onSelectResult={handleLeaderboardSelect} />
+          </div>
         </div>
       </section>
 
@@ -762,18 +754,51 @@ export function HomePage() {
           animation: loadBar 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
           width: 0;
         }
+        .test-scroll-target { scroll-margin-top: 88px; }
+        .test-map-summary {
+          display: flex; align-items: center; justify-content: space-between;
+          flex-wrap: wrap; gap: 12px 24px; padding: 12px 16px;
+          background: var(--bg-surface); border-block: 1px solid var(--border-subtle);
+        }
+        .test-map-summary h2 { margin: 0; color: var(--text-primary); font: 700 1.4rem 'Rajdhani', sans-serif; }
+        .test-map-summary p { margin: 4px 0 0; color: var(--text-secondary); font: 0.75rem/1.4 'Sora', sans-serif; }
+        .test-map-metrics { display: flex; gap: 8px 16px; flex-wrap: wrap; margin: 0; }
+        .test-map-metrics dt { color: var(--text-secondary); font: 0.7rem 'Sora', sans-serif; }
+        .test-map-metrics dd { margin: 4px 0 0; color: var(--accent-signal); font: 700 1rem 'Rajdhani', sans-serif; }
+        .test-map-retry {
+          min-height: 44px; padding: 6px 14px; border: 1px solid var(--border-subtle);
+          border-radius: 8px; background: var(--bg-elevated); color: var(--text-primary); cursor: pointer;
+        }
+        .test-map-retry:focus-visible { outline: 2px solid var(--accent-signal); outline-offset: 2px; }
+        .test-map-placeholder {
+          display: grid; place-items: center; height: 100%; margin: 0; text-align: center;
+          color: var(--text-secondary); font: 0.85rem 'Space Mono', monospace;
+        }
+        .test-map-post {
+          grid-column: 1 / -1; padding: 16px; border-top: 1px solid var(--border-subtle);
+        }
+        .map-lb-grid {
+          display: grid; grid-template-columns: 60% 40%; grid-template-rows: 600px;
+          border-bottom: 1px solid var(--border-subtle);
+        }
+        .map-panel, .lb-panel { min-height: 0; min-width: 0; height: 100%; padding: 16px; }
+        .map-panel { border-right: 1px solid var(--border-subtle); }
+        .lb-panel { grid-column: 2; grid-row: 1; overflow: hidden; }
         @media (max-width: 768px) {
           .map-lb-grid {
-            grid-template-columns: 1fr !important;
-            height: auto !important;
+            grid-template-columns: minmax(0, 1fr);
+            grid-template-rows: auto;
           }
           .map-panel {
-            height: 360px !important;
-            border-right: none !important;
+            height: 360px;
+            padding: 8px;
+            border-right: none;
             border-bottom: 1px solid var(--border-subtle);
           }
           .lb-panel {
-            height: 500px !important;
+            grid-column: auto;
+            grid-row: auto;
+            height: 500px;
           }
           .hide-on-mobile {
             display: none !important;

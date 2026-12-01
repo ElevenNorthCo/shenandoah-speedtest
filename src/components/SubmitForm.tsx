@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { supabase, type SpeedResultInsert } from '../lib/supabase';
-import type { SpeedTestResult } from '../lib/speedtest';
+import type { CompleteSpeedTestResult } from '../lib/speedtest';
 import type { IspInfo } from '../lib/ispDetect';
 import type { TownInfo } from '../lib/geocode';
 import { useAuth } from '../hooks/useAuth';
@@ -19,7 +19,7 @@ const CARRIERS = [
 ];
 
 interface SubmitFormProps {
-  result: SpeedTestResult;
+  result: CompleteSpeedTestResult;
   ispInfo: IspInfo | null;
   townInfo: TownInfo | null;
   detectedCarrier: string;
@@ -46,9 +46,9 @@ export function SubmitForm({ result, ispInfo, townInfo, detectedCarrier, onSubmi
       carrier: carrier || null,
       isp_detected: ispInfo?.isp ?? null,
       town: townInfo?.town ?? null,
-      region: townInfo?.region ?? ispInfo?.region ?? null,
-      lat: townInfo?.lat ?? ispInfo?.lat ?? null,
-      lng: townInfo?.lng ?? ispInfo?.lng ?? null,
+      region: townInfo?.region ?? null,
+      lat: townInfo?.lat ?? null,
+      lng: townInfo?.lng ?? null,
       // Only a verified Supabase Auth identity may own a private result.
       user_email: user?.email?.toLowerCase() ?? null,
     };

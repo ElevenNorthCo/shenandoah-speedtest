@@ -155,3 +155,59 @@ body {
 .tagline-animate {
   animation: taglineFade 4s ease-in-out forwards;
 }
+
+/* Keep the test action in the initial viewport, including in-app browsers. */
+.speedtest-hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(28px, 6vw, 48px) 16px 40px;
+  gap: 20px;
+}
+
+.run-speed-test-button {
+  font-family: 'Rajdhani', sans-serif;
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  width: min(100%, 284px);
+  min-height: 52px;
+  padding: 10px 20px;
+  background: #00ffb210;
+  color: var(--accent-signal);
+  border: 2px solid var(--accent-signal);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.1s linear, box-shadow 0.3s ease;
+}
+
+.run-speed-test-button:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 4px;
+}
+
+.run-speed-test-button:disabled {
+  cursor: not-allowed;
+}
+
+@media (hover: hover) {
+  .run-speed-test-button:enabled:hover {
+    background: #00ffb21a;
+    box-shadow: 0 0 30px #00ffb240;
+  }
+}
+
+@media (max-width: 767px) {
+  .speedtest-hero {
+    padding-top: clamp(12px, 3svh, 24px);
+    gap: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .run-speed-test-button {
+    transition: none;
+  }
+}

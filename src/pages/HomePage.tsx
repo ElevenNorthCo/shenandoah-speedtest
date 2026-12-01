@@ -8,6 +8,7 @@ import type { SpeedResult } from '../lib/supabase';
 import { Leaderboard } from '../components/Leaderboard';
 import { SEOHead } from '../components/SEOHead';
 import { useSpeedTest } from '../hooks/useSpeedTest';
+import { isCompleteSpeedTest } from '../lib/speedtest';
 import { useServerInfo } from '../hooks/useServerInfo';
 import { useLiveStats, useCarrierStats, useTownStats } from '../hooks/useStats';
 import { generateCanonicalUrl, generateHomeStructuredData, HOME_FAQS } from '../lib/seo';
@@ -72,6 +73,8 @@ export function HomePage() {
 
   const isTesting = state.phase !== 'idle' && state.phase !== 'complete' && state.phase !== 'error';
   const completedResult = state.phase === 'complete' ? state.result : null;
+
+  const postableResult = completedResult && isCompleteSpeedTest(completedResult) ? completedResult : null;
 
   useEffect(() => {
     if (!completedResult) return;
@@ -219,7 +222,7 @@ export function HomePage() {
             progress={state.progress}
             currentMbps={state.currentMbps}
             statusMessage={state.statusMessage}
-            finalResult={state.result?.downloadMbps}
+            finalResult={state.result?.downloadMbps ?? undefined}
             livePing={state.livePing}
             liveDownload={state.liveDownload}
             liveUpload={state.liveUpload}
@@ -331,13 +334,15 @@ export function HomePage() {
                 {state.townInfo
                   ? `Map area: ${state.townInfo.town}, ${state.townInfo.region}.`
                   : 'Your town couldn’t be identified; the map uses the Valley overview.'}
-                {' '}{newResultId ? 'Result submitted to the community.' : 'Nothing is posted unless you submit below.'}
+                {' '}{newResultId ? 'Result submitted to the community.'
+                  : postableResult ? 'Nothing is posted unless you submit below.'
+                  : 'This test couldn’t measure everything. Test again to share a complete result.'}
               </p>
             </div>
             <dl className="test-map-metrics">
-              <div><dt>Download</dt><dd>{completedResult.downloadMbps.toFixed(1)} Mbps</dd></div>
-              <div><dt>Upload</dt><dd>{completedResult.uploadMbps.toFixed(1)} Mbps</dd></div>
-              <div><dt>Ping</dt><dd>{completedResult.pingMs} ms</dd></div>
+              <div><dt>Download</dt><dd>{completedResult.downloadMbps === null ? 'Couldn’t measure' : `${completedResult.downloadMbps.toFixed(1)} Mbps`}</dd></div>
+              <div><dt>Upload</dt><dd>{completedResult.uploadMbps === null ? 'Couldn’t measure' : `${completedResult.uploadMbps.toFixed(1)} Mbps`}</dd></div>
+              <div><dt>Ping</dt><dd>{completedResult.pingMs === null ? 'Couldn’t measure' : `${completedResult.pingMs} ms`}</dd></div>
             </dl>
             <button className="test-map-retry" type="button" onClick={handleRetry}>Test again</button>
           </div>
@@ -355,10 +360,10 @@ export function HomePage() {
               </Suspense>
             </GlobeBoundary>
           </div>
-          {completedResult && (
+          {postableResult && (
             <div className="test-map-post">
               <ResultCard
-                result={completedResult}
+                result={postableResult}
                 ispInfo={state.ispInfo}
                 townInfo={state.townInfo}
                 detectedCarrier={state.detectedCarrier}

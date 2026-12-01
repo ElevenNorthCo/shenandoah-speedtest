@@ -1,7 +1,14 @@
 export interface SpeedTestResult {
-  downloadMbps: number;
-  uploadMbps: number;
-  pingMs: number;
+  downloadMbps: number | null;
+  uploadMbps: number | null;
+  pingMs: number | null;
+}
+
+export type CompleteSpeedTestResult = { [K in keyof SpeedTestResult]: number };
+
+export function isCompleteSpeedTest(result: SpeedTestResult): result is CompleteSpeedTestResult {
+  return [result.downloadMbps, result.uploadMbps, result.pingMs]
+    .every(metric => metric !== null && Number.isFinite(metric) && metric >= 0);
 }
 
 export type TestPhase = 'idle' | 'ping' | 'download' | 'upload' | 'complete' | 'error';
@@ -20,7 +27,7 @@ export interface TestProgress {
 type ProgressCallback = (progress: TestProgress) => void;
 
 // Measure ping using HEAD requests to a fast CDN
-async function measurePing(onSample?: (ms: number) => void): Promise<number> {
+async function measurePing(onSample?: (ms: number) => void): Promise<number | null> {
   const targets = [
     'https://www.cloudflare.com/cdn-cgi/trace',
     'https://speed.cloudflare.com/__down?bytes=1',
@@ -31,17 +38,19 @@ async function measurePing(onSample?: (ms: number) => void): Promise<number> {
     const url = targets[i % targets.length];
     try {
       const start = performance.now();
-      await fetch(url, { method: 'HEAD', cache: 'no-store' });
-      const end = performance.now();
-      samples.push(end - start);
-      onSample?.(Math.round(end - start));
+      const response = await fetch(url, { method: 'HEAD', cache: 'no-store' });
+      const duration = performance.now() - start;
+      if (response.ok && Number.isFinite(duration) && duration > 0) {
+        samples.push(duration);
+        onSample?.(Math.round(duration));
+      }
     } catch {
       // skip failed sample
     }
     await new Promise(r => setTimeout(r, 100));
   }
 
-  if (samples.length === 0) return 50; // fallback
+  if (samples.length === 0) return null;
 
   // Remove highest outlier if we have enough samples
   if (samples.length > 2) {
@@ -54,7 +63,7 @@ async function measurePing(onSample?: (ms: number) => void): Promise<number> {
 }
 
 // Download test using Cloudflare speed endpoint
-async function measureDownload(onProgress: (mbps: number, progress: number) => void): Promise<number> {
+async function measureDownload(onProgress: (mbps: number, progress: number) => void): Promise<number | null> {
   const testSizes = [
     { bytes: 5_000_000, url: 'https://speed.cloudflare.com/__down?bytes=5000000' },
     { bytes: 10_000_000, url: 'https://speed.cloudflare.com/__down?bytes=10000000' },
@@ -86,20 +95,20 @@ async function measureDownload(onProgress: (mbps: number, progress: number) => v
 
       const elapsed = (performance.now() - start) / 1000;
       const mbps = (received * 8) / elapsed / 1_000_000;
-      results.push(mbps);
+      if (Number.isFinite(mbps) && mbps > 0) results.push(mbps);
     } catch {
       // Skip failed size
     }
   }
 
-  if (results.length === 0) throw new Error('Download test failed');
+  if (results.length === 0) return null;
 
   // Return the best result (max gives most accurate reading)
   return Math.round(Math.max(...results) * 100) / 100;
 }
 
 // Upload test using a POST to an echo-like endpoint
-async function measureUpload(onProgress: (mbps: number, progress: number) => void): Promise<number> {
+async function measureUpload(onProgress: (mbps: number, progress: number) => void): Promise<number | null> {
   const sizes = [1_000_000, 5_000_000]; // 1MB, 5MB
   const results: number[] = [];
 
@@ -108,7 +117,7 @@ async function measureUpload(onProgress: (mbps: number, progress: number) => voi
     try {
       // Generate random data
       const data = new Uint8Array(size);
-      crypto.getRandomValues(data.slice(0, Math.min(size, 65536)));
+      crypto.getRandomValues(data.subarray(0, Math.min(size, 65536)));
       // Fill the rest with the pattern (faster than full random)
       for (let j = 65536; j < size; j++) {
         data[j] = data[j % 65536];
@@ -132,7 +141,10 @@ async function measureUpload(onProgress: (mbps: number, progress: number) => voi
           }
         };
 
-        xhr.onload = () => resolve();
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) resolve();
+          else reject(new Error('Upload request failed'));
+        };
         xhr.onerror = () => reject(new Error('XHR error'));
         xhr.ontimeout = () => reject(new Error('XHR timeout'));
         xhr.timeout = 30000;
@@ -141,16 +153,13 @@ async function measureUpload(onProgress: (mbps: number, progress: number) => voi
 
       const elapsed = (performance.now() - start) / 1000;
       const mbps = (size * 8) / elapsed / 1_000_000;
-      results.push(mbps);
+      if (Number.isFinite(mbps) && mbps > 0) results.push(mbps);
     } catch {
       // Skip failed size
     }
   }
 
-  if (results.length === 0) {
-    // Fallback: estimate upload as ~40% of download
-    return -1; // sentinel value to indicate fallback needed
-  }
+  if (results.length === 0) return null;
 
   return Math.round(Math.max(...results) * 100) / 100;
 }
@@ -163,61 +172,57 @@ export async function runSpeedTest(onProgress: ProgressCallback): Promise<SpeedT
   const pingMs = await measurePing(ms => {
     onProgress({ phase: 'ping', progress: 12, currentMbps: 0, statusMessage: 'MEASURING LATENCY...', pingSampleMs: ms });
   });
-  onProgress({ phase: 'ping', progress: 15, currentMbps: 0, statusMessage: `LATENCY: ${pingMs}ms`, pingMs });
+  onProgress({
+    phase: 'ping', progress: 15, currentMbps: 0,
+    statusMessage: pingMs === null ? 'LATENCY UNAVAILABLE' : `LATENCY: ${pingMs}ms`,
+    pingMs: pingMs ?? undefined,
+  });
   await new Promise(r => setTimeout(r, 300));
 
   // Phase 2: Download
   onProgress({ phase: 'download', progress: 15, currentMbps: 0, statusMessage: 'DOWNLOADING TEST PAYLOAD...' });
-  let downloadMbps = 0;
-
-  try {
-    downloadMbps = await measureDownload((mbps, progress) => {
-      onProgress({
-        phase: 'download',
-        progress: 15 + progress * 0.55,
-        currentMbps: mbps,
-        statusMessage: progress > 50 ? 'CALCULATING THROUGHPUT...' : 'DOWNLOADING TEST PAYLOAD...',
-      });
+  const downloadMbps = await measureDownload((mbps, progress) => {
+    onProgress({
+      phase: 'download',
+      progress: 15 + progress * 0.55,
+      currentMbps: mbps,
+      statusMessage: progress > 50 ? 'CALCULATING THROUGHPUT...' : 'DOWNLOADING TEST PAYLOAD...',
     });
-  } catch {
-    downloadMbps = 0;
-  }
-
-  onProgress({ phase: 'download', progress: 70, currentMbps: downloadMbps, statusMessage: `DOWNLOAD: ${downloadMbps.toFixed(1)} Mbps`, downloadMbps });
+  });
+  onProgress({
+    phase: 'download', progress: 70, currentMbps: downloadMbps ?? 0,
+    statusMessage: downloadMbps === null ? 'DOWNLOAD UNAVAILABLE' : `DOWNLOAD: ${downloadMbps.toFixed(1)} Mbps`,
+    downloadMbps: downloadMbps ?? undefined,
+  });
   await new Promise(r => setTimeout(r, 300));
 
   // Phase 3: Upload
   onProgress({ phase: 'upload', progress: 70, currentMbps: 0, statusMessage: 'UPLOADING TEST PAYLOAD...' });
-  let uploadMbps = 0;
-  let uploadEstimated = false;
-
-  try {
-    const rawUpload = await measureUpload((mbps, progress) => {
-      onProgress({
-        phase: 'upload',
-        progress: 70 + progress * 0.28,
-        currentMbps: mbps,
-        statusMessage: progress > 50 ? 'MEASURING UPLOAD RATE...' : 'UPLOADING TEST PAYLOAD...',
-      });
+  const uploadMbps = await measureUpload((mbps, progress) => {
+    onProgress({
+      phase: 'upload',
+      progress: 70 + progress * 0.28,
+      currentMbps: mbps,
+      statusMessage: progress > 50 ? 'MEASURING UPLOAD RATE...' : 'UPLOADING TEST PAYLOAD...',
     });
+  });
+  onProgress({
+    phase: 'upload', progress: 98, currentMbps: uploadMbps ?? 0,
+    statusMessage: uploadMbps === null ? 'UPLOAD UNAVAILABLE' : `UPLOAD: ${uploadMbps.toFixed(1)} Mbps`,
+    uploadMbps: uploadMbps ?? undefined,
+  });
 
-    if (rawUpload === -1) {
-      uploadMbps = Math.round(downloadMbps * 0.4 * 100) / 100;
-      uploadEstimated = true;
-    } else {
-      uploadMbps = rawUpload;
-    }
-  } catch {
-    uploadMbps = Math.round(downloadMbps * 0.4 * 100) / 100;
-    uploadEstimated = true;
+  const result = { downloadMbps, uploadMbps, pingMs };
+  if (downloadMbps === null && uploadMbps === null && pingMs === null) {
+    throw new Error('Couldn’t measure your connection. Please try again.');
   }
-
-  void uploadEstimated; // suppress unused warning — used implicitly via fallback path
-
-  onProgress({ phase: 'upload', progress: 98, currentMbps: uploadMbps, statusMessage: `UPLOAD: ${uploadMbps.toFixed(1)} Mbps`, uploadMbps });
   await new Promise(r => setTimeout(r, 300));
-
-  onProgress({ phase: 'complete', progress: 100, currentMbps: downloadMbps, statusMessage: 'ANALYSIS COMPLETE', downloadMbps, uploadMbps, pingMs });
-
-  return { downloadMbps, uploadMbps, pingMs };
+  onProgress({
+    phase: 'complete', progress: 100, currentMbps: downloadMbps ?? 0,
+    statusMessage: isCompleteSpeedTest(result) ? 'ANALYSIS COMPLETE' : 'PARTIAL RESULTS',
+    downloadMbps: downloadMbps ?? undefined,
+    uploadMbps: uploadMbps ?? undefined,
+    pingMs: pingMs ?? undefined,
+  });
+  return result;
 }

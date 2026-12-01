@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { supabase, type SpeedResultInsert } from '../lib/supabase';
-import type { SpeedTestResult } from '../lib/speedtest';
+import type { CompleteSpeedTestResult } from '../lib/speedtest';
 import type { IspInfo } from '../lib/ispDetect';
 import type { TownInfo } from '../lib/geocode';
 import { useAuth } from '../hooks/useAuth';
@@ -19,7 +19,7 @@ const CARRIERS = [
 ];
 
 interface SubmitFormProps {
-  result: SpeedTestResult;
+  result: CompleteSpeedTestResult;
   ispInfo: IspInfo | null;
   townInfo: TownInfo | null;
   detectedCarrier: string;

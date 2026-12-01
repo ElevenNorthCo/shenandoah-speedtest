@@ -260,15 +260,16 @@ export function SpeedGauge({
 
   const isIdle = phase === 'idle';
   const isComplete = phase === 'complete';
+  const hasFinalDownload = isComplete && finalResult !== undefined;
   const isTestingSpeed = phase === 'download' || phase === 'upload';
 
-  const displayMbps = isComplete
+  const displayMbps = hasFinalDownload
     ? animatedFinal
     : isTestingSpeed
     ? Math.round(currentMbps * 10) / 10
     : 0;
 
-  const needleAngle = isComplete
+  const needleAngle = hasFinalDownload
     ? speedToAngle(displayMbps)
     : isTestingSpeed
     ? speedToAngle(currentMbps)
@@ -285,7 +286,7 @@ export function SpeedGauge({
     : 'var(--accent-signal)';
   const metricLabel = metric === 'upload' ? 'UPLOAD' : metric === 'ping' ? 'PING' : 'DOWNLOAD';
 
-  const centerNumber = isIdle
+  const centerNumber = isIdle || phase === 'error' || (isComplete && !hasFinalDownload)
     ? '—'
     : phase === 'ping'
     ? '···'

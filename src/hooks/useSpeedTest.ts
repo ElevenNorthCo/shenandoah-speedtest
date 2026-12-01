@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef } from 'react';
-import { runSpeedTest, type SpeedTestResult, type TestPhase, type TestProgress } from '../lib/speedtest';
+import { isCompleteSpeedTest, runSpeedTest, type SpeedTestResult, type TestPhase, type TestProgress } from '../lib/speedtest';
 import { detectIsp, matchCarrier, type IspInfo } from '../lib/ispDetect';
 import { snapToNearestTown, VALLEY_TOWNS, type TownInfo } from '../lib/geocode';
 
@@ -118,8 +118,8 @@ export function useSpeedTest() {
         ...prev,
         phase: 'complete',
         progress: 100,
-        statusMessage: 'ANALYSIS COMPLETE',
-        currentMbps: result.downloadMbps,
+        statusMessage: isCompleteSpeedTest(result) ? 'ANALYSIS COMPLETE' : 'PARTIAL RESULTS',
+        currentMbps: result.downloadMbps ?? 0,
         result,
         ispInfo,
         townInfo,
@@ -134,6 +134,8 @@ export function useSpeedTest() {
       setState(prev => ({
         ...prev,
         phase: 'error',
+        currentMbps: 0,
+        statusMessage: 'MEASUREMENT FAILED',
         error: err instanceof Error ? err.message : 'Speed test failed. Please try again.',
       }));
     }

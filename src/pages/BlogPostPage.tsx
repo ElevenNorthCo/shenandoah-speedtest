@@ -1,4 +1,5 @@
-import { useParams, Link } from 'react-router-dom';
+import { useEffect } from 'react';
+import { useParams, useLocation, Link } from 'react-router-dom';
 import { SEOHead } from '../components/SEOHead';
 import { DEFAULT_OG_IMAGE, generateCanonicalUrl, SITE_URL } from '../lib/seo';
 import { findPostBySlug, type BlogSection } from '../lib/blog';
@@ -15,7 +16,8 @@ function renderSection(section: BlogSection, i: number) {
   switch (section.type) {
     case 'h2':
       return (
-        <h2 key={i} style={{
+        <h2 key={i} id={section.id} style={{
+          scrollMarginTop: '100px',
           fontFamily: "'Rajdhani', sans-serif",
           fontWeight: 700,
           fontSize: 'clamp(1.1rem, 2.5vw, 1.5rem)',
@@ -129,6 +131,12 @@ function renderSection(section: BlogSection, i: number) {
 export function BlogPostPage() {
   const { slug } = useParams<{ slug: string }>();
   const post = slug ? findPostBySlug(slug) : undefined;
+  const { hash } = useLocation();
+
+  useEffect(() => {
+    if (post && hash) document.getElementById(hash.slice(1))?.scrollIntoView();
+  }, [hash, post]);
+
 
   if (!post) {
     return (
@@ -236,7 +244,10 @@ export function BlogPostPage() {
             {post.category}
           </span>
           <span style={{ fontFamily: "'Space Mono', monospace", fontSize: '0.65rem', color: 'var(--text-ghost)' }}>
-            {new Date(post.date).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' })}
+            {post.dateModified && post.dateModified !== post.date ? 'Updated ' : ''}
+            <time dateTime={post.dateModified || post.date}>
+              {new Date(post.dateModified || post.date).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })}
+            </time>
           </span>
           <span style={{ fontFamily: "'Space Mono', monospace", fontSize: '0.65rem', color: 'var(--text-ghost)' }}>
             · {post.readTime}

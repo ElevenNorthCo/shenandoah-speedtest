@@ -23,12 +23,19 @@ export interface BlogLink {
 export interface BlogSection {
   type: 'h2' | 'h3' | 'p' | 'ul' | 'callout' | 'image' | 'links';
   text?: string;
+  id?: string;
   items?: string[];
   links?: BlogLink[];
   src?: string;
   alt?: string;
   caption?: string;
 }
+
+const PROVIDER_GUIDE_SLUG = 'best-internet-providers-shenandoah-valley-2025';
+const VERIZON_UPDATE_ID = 'verizon-landline-update';
+export const VERIZON_TOWN_SLUGS = ['broadway', 'timberville', 'harrisonburg'];
+export const VERIZON_UPDATE_URL = `/blog/${PROVIDER_GUIDE_SLUG}#${VERIZON_UPDATE_ID}`;
+export const VERIZON_UPDATE_LABEL = 'Verizon copper landline notice: what to check';
 
 export const BLOG_POSTS: BlogPost[] = [
   {
@@ -259,13 +266,19 @@ export const BLOG_POSTS: BlogPost[] = [
     ],
   },
   {
-    slug: 'best-internet-providers-shenandoah-valley-2025',
+    slug: PROVIDER_GUIDE_SLUG,
     title: 'Best Internet Providers in the Shenandoah Valley (2025 Real Data)',
     description:
-      'Shentel, Starlink, T-Mobile, All Points Broadband — which ISP actually delivers in the Shenandoah Valley? We break down real community speed data so you can choose the right provider.',
+      'Compare Shenandoah Valley internet providers, check community speed results, and see what Verizon’s December 2026 copper notice means for Broadway, Timberville, and Harrisonburg.',
     date: '2025-05-01',
-    readTime: '6 min read',
+    dateModified: '2026-12-01',
+    readTime: '7 min read',
     category: 'ISP Guides',
+    sources: [
+      { label: 'Verizon: Virginia copper retirement network notice (ND26-0818, PDF)', url: 'https://www.verizon.com/business/resources/vps/ND26-0818.pdf' },
+      { label: 'Verizon: copper transition guidance for customers', url: 'https://www.verizon.com/copper/' },
+      { label: 'Rockingham County: Broadband Project', url: 'https://www.rockinghamcountyva.gov/951/Broadband-Project' },
+    ],
     content: [
       {
         type: 'p',
@@ -273,7 +286,36 @@ export const BLOG_POSTS: BlogPost[] = [
       },
       {
         type: 'h2',
+        id: VERIZON_UPDATE_ID,
+        text: 'Verizon copper landline notice for Broadway, Timberville, and Harrisonburg',
+      },
+      {
+        type: 'callout',
+        text: 'December 2026 update: Verizon’s Virginia network notice lists the Broadway–Timberville and Harrisonburg facilities for copper retirement on or after December 10, 2026. That is the earliest date in the facilities notice, not a cutoff for your line. If your service is affected, Verizon says it will mail a letter with your timeline and options.',
+      },
+      {
+        type: 'ul',
+        items: [
+          'Ask when your specific line would change, which replacement services are available at your address, and whether you can keep your number.',
+          'Ask how the replacement works during a power outage, whether backup power is included, and how long it lasts.',
+          'If an alarm, medical alert device, or fax uses the line, confirm compatibility for that exact device with Verizon and the device provider before switching.',
+        ],
+      },
+      {
+        type: 'links',
+        links: [
+          { label: 'Broadway community internet speed results', url: '/towns/broadway' },
+          { label: 'Timberville community internet speed results', url: '/towns/timberville' },
+          { label: 'Harrisonburg community internet speed results', url: '/towns/harrisonburg' },
+        ],
+      },
+      {
+        type: 'h2',
         text: 'The Main Providers in the Shenandoah Valley',
+      },
+      {
+        type: 'p',
+        text: 'The provider comparisons below are from the original 2025 guide. Check current plans, pricing, and availability directly for your address before ordering.',
       },
       {
         type: 'p',
@@ -309,7 +351,13 @@ export const BLOG_POSTS: BlogPost[] = [
       },
       {
         type: 'p',
-        text: "A regional fixed wireless and fiber provider serving parts of the Valley, particularly Shenandoah and Warren counties. All Points is expanding and frequently offers better rural coverage than legacy cable companies. Speed tests show consistent 25–100 Mbps service in their coverage footprint.",
+        text: 'All Points Broadband offers fiber in parts of Rockingham County through a rollout with the county. An address in the county is not necessarily ready for installation. The provider lists advertised plan speeds, not measured community results.',
+      },
+      {
+        type: 'links',
+        links: [
+          { label: 'Check your Rockingham County address with All Points Broadband', url: 'https://allpointsbroadband.com/rockingham/' },
+        ],
       },
       {
         type: 'h3',

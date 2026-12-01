@@ -97,7 +97,7 @@ function buildHead(meta) {
       '.seo-static-shell header{display:flex;justify-content:space-between;gap:20px;align-items:center;border-bottom:1px solid #1a2d40}' +
       '.seo-static-shell nav{display:flex;gap:14px;flex-wrap:wrap}.seo-static-shell a{color:#00ffb2}' +
       '.seo-static-shell h1{font-size:clamp(2rem,6vw,3.6rem);line-height:1.1;margin:36px 0 18px}' +
-      '.seo-static-shell h2{font-size:1.5rem;margin:34px 0 12px}.seo-static-shell h3{font-size:1.1rem;margin:24px 0 8px}' +
+      '.seo-static-shell h2{font-size:1.5rem;margin:34px 0 12px;scroll-margin-top:100px}.seo-static-shell h3{font-size:1.1rem;margin:24px 0 8px}' +
       '.seo-static-shell p,.seo-static-shell li{color:#a7bdd0;line-height:1.75}.seo-static-shell ul{padding-left:22px}' +
       '.seo-static-shell figure{margin:28px 0}.seo-static-shell img{display:block;max-width:100%;height:auto;border-radius:12px}.seo-static-shell figcaption{color:#648098;font-size:.85rem;margin-top:8px}' +
       '.seo-static-shell .link-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:18px 0}' +
@@ -265,7 +265,7 @@ function articleStructuredData(post) {
 
 function renderBlogSections(sections) {
   return sections.map((section) => {
-    if (section.type === 'h2') return '<h2>' + escapeHtml(section.text || '') + '</h2>';
+    if (section.type === 'h2') return '<h2' + (section.id ? ' id="' + escapeHtml(section.id) + '"' : '') + '>' + escapeHtml(section.text || '') + '</h2>';
     if (section.type === 'h3') return '<h3>' + escapeHtml(section.text || '') + '</h3>';
     if (section.type === 'p') return '<p>' + escapeHtml(section.text || '') + '</p>';
     if (section.type === 'callout') return '<aside class="card"><p>' + escapeHtml(section.text || '') + '</p></aside>';
@@ -294,7 +294,7 @@ const [geocodeModule, blogModule, seoModule] = await Promise.all([
 const towns = geocodeModule.VALLEY_TOWNS;
 const townToSlug = geocodeModule.townToSlug;
 const parentAreas = geocodeModule.PARENT_AREAS;
-const posts = blogModule.BLOG_POSTS;
+const { BLOG_POSTS: posts, VERIZON_TOWN_SLUGS, VERIZON_UPDATE_LABEL, VERIZON_UPDATE_URL } = blogModule;
 const homeFaqs = seoModule.HOME_FAQS;
 const template = await readFile(path.join(distDir, 'index.html'), 'utf8');
 
@@ -451,7 +451,10 @@ for (const post of posts) {
       '<article>',
       '<p><a href="/blog">Back to all broadband guides</a></p>',
       '<h1>', escapeHtml(post.title), '</h1>',
-      '<p><strong>', escapeHtml(post.category), '</strong> · ', escapeHtml(post.date), ' · ', escapeHtml(post.readTime), '</p>',
+      '<p><strong>', escapeHtml(post.category), '</strong> · ',
+      post.dateModified && post.dateModified !== post.date ? 'Updated ' : '',
+      '<time datetime="', escapeHtml(post.dateModified || post.date), '">', escapeHtml(post.dateModified || post.date), '</time> · ',
+      escapeHtml(post.readTime), '</p>',
       '<p>', escapeHtml(post.description), '</p>',
       renderBlogSections(post.content),
       post.sources?.length ? [
@@ -491,6 +494,7 @@ for (const town of towns) {
       }).join(''),
       '</div>',
       '<p><a href="/">Run your speed test and contribute a result for ', escapeHtml(town.town), '</a>.</p>',
+      VERIZON_TOWN_SLUGS.includes(slug) ? '<p><a href="' + escapeHtml(VERIZON_UPDATE_URL) + '">' + escapeHtml(VERIZON_UPDATE_LABEL) + '</a></p>' : '',
       '<h2>', escapeHtml(town.town), ' internet speed FAQ</h2>',
       faqs.map((faq) => (
         '<details><summary><strong>' + escapeHtml(faq.question) + '</strong></summary><p>' + escapeHtml(faq.answer) + '</p></details>'

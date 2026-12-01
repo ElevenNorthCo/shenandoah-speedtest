@@ -1,3 +1,4 @@
+import { VERIZON_TOWN_SLUGS, VERIZON_UPDATE_LABEL, VERIZON_UPDATE_URL } from '../lib/blog';
 import { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { SEOHead } from '../components/SEOHead';
@@ -444,6 +445,14 @@ export function TownDetailPage() {
                   ))}
                 </div>
               </div>
+            )}
+
+            {slug && VERIZON_TOWN_SLUGS.includes(slug) && (
+              <p style={{ marginBottom: '32px' }}>
+                <a href={VERIZON_UPDATE_URL} style={{ color: 'var(--accent-signal)' }}>
+                  {VERIZON_UPDATE_LABEL}
+                </a>
+              </p>
             )}
 
             {/* FAQ */}

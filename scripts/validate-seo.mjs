@@ -132,6 +132,26 @@ if (!sitemap.includes('<lastmod>2026-08-12</lastmod>')) {
   errors.push('sitemap.xml is missing the Shentel guide last-modified date');
 }
 
+const providerGuideRoute = '/blog/best-internet-providers-shenandoah-valley-2025';
+const providerGuideUrl = siteUrl + providerGuideRoute;
+const providerGuide = await readFile(routeFile(providerGuideUrl), 'utf8');
+const localNoticeFragment = '#verizon-landline-update';
+const providerSitemapEntry = sitemap.split('<url>').find(entry => entry.includes('<loc>' + providerGuideUrl + '</loc>'));
+if (!providerSitemapEntry?.includes('<lastmod>2026-12-01</lastmod>')) {
+  errors.push('Regional provider guide is missing its December update date in the sitemap');
+}
+if (!providerGuide.includes('id="verizon-landline-update"') || !providerGuide.includes('not a cutoff for your line')) {
+  errors.push('Regional provider guide is missing the anchored local notice and its individual-date caveat');
+}
+for (const town of ['broadway', 'timberville', 'harrisonburg']) {
+  const townRoute = '/towns/' + town;
+  const townPage = await readFile(routeFile(siteUrl + townRoute), 'utf8');
+  if (!providerGuide.includes('href="' + townRoute + '"')) errors.push('Provider guide is missing a link to ' + townRoute);
+  if (!townPage.includes('href="' + providerGuideRoute + localNoticeFragment + '"')) {
+    errors.push(townRoute + ' is missing its reciprocal link to the local notice');
+  }
+}
+
 const townsHtml = await readFile(path.join(distDir, 'towns.html'), 'utf8');
 const townLinkCount = matches(townsHtml, /href="\/towns\/[^"]+"/g).length;
 if (townLinkCount < 100) {

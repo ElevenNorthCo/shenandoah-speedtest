@@ -488,9 +488,9 @@ export const BLOG_POSTS: BlogPost[] = [
     slug: 'why-rural-internet-virginia-still-broken',
     title: 'Why Rural Internet in Virginia Is Still Broken — And What Real Data Shows',
     description:
-      'ISP coverage maps claim rural Virginia is served. Real community speed tests prove otherwise. Here\'s how the gap between official "coverage" and actual broadband access persists — and what you can do about it.',
+      'Learn what Virginia broadband maps show, how to report slow service or challenge incorrect FCC availability, and what the state’s BEAD funding round means.',
     date: '2025-05-15',
-    dateModified: '2026-08-12',
+    dateModified: '2026-12-11',
     readTime: '7 min read',
     category: 'Broadband Advocacy',
     sources: [
@@ -502,6 +502,9 @@ export const BLOG_POSTS: BlogPost[] = [
         label: 'FCC: Broadband Speed Benchmark Increased to 100/20 Mbps',
         url: 'https://www.fcc.gov/document/fcc-increases-broadband-speed-benchmark',
       },
+      { label: 'FCC: How to submit an availability challenge', url: 'https://help.bdc.fcc.gov/hc/en-us/articles/10476040597787-How-to-Submit-an-Availability-Challenge' },
+      { label: 'FCC: File a consumer complaint', url: 'https://consumercomplaints.fcc.gov/' },
+      { label: 'Virginia DHCD: BEAD supplemental deployment round', url: 'https://www.dhcd.virginia.gov/bead' },
     ],
     content: [
       {
@@ -542,7 +545,7 @@ export const BLOG_POSTS: BlogPost[] = [
       },
       {
         type: 'p',
-        text: "Virginia has made progress with its own mapping challenge processes, but the fundamental problem remains: ISPs self-report their coverage, and there's limited mechanism to verify or challenge those reports at scale.",
+        text: "Virginia’s supplemental BEAD challenge runs December 10, 2026 through January 24, 2027, per the state’s published schedule. Broadband providers, local governments, and nonprofits can challenge locations on the state’s list to remove ineligible locations, not add new ones. This separate funding process is not a household complaint or an FCC map correction.",
       },
       {
         type: 'h2',
@@ -550,12 +553,11 @@ export const BLOG_POSTS: BlogPost[] = [
       },
       {
         type: 'p',
-        text: "Real speed tests submitted by real residents create a parallel dataset that ISP coverage maps cannot suppress. When 50 people in a census block submit speed tests showing no service or sub-10 Mbps speeds, that data becomes evidence — useful for:",
+        text: "Community speed tests show how installed connections perform. They can help document a pattern of slow service, but a slow result does not prove a provider cannot sell or install service at a specific address. Local results can help with:",
       },
       {
         type: 'ul',
         items: [
-          'Filing challenges against inaccurate FCC coverage maps.',
           'Supporting county and regional broadband advocacy.',
           'Informing home buyers and businesses making location decisions.',
           'Documenting the gap between advertised and actual service.',
@@ -572,13 +574,14 @@ export const BLOG_POSTS: BlogPost[] = [
           'Run a speed test and submit your result. Every data point helps.',
           'Encourage neighbors to test and submit.',
           'Contact your county supervisor about broadband infrastructure priorities.',
-          "Challenge your ISP's FCC coverage filing through the FCC's broadband map challenge process.",
+          'Already connected but getting less speed than advertised? Keep dated test results, contact your provider, and use the FCC consumer complaint process if the issue persists.',
+          'Can’t order a plan or get service installed at a location the FCC map shows as served? Save the provider’s written response and follow the FCC availability challenge instructions for that address.',
           "Follow Virginia's broadband development initiatives through the Virginia Department of Housing and Community Development.",
         ],
       },
       {
         type: 'callout',
-        text: "The map only improves when people contribute to it. Run your test today — it takes 60 seconds and your result helps build the most accurate picture of Valley broadband that exists.",
+        text: "Run a speed test to document the connection you have. If the FCC map shows service you cannot buy or get installed, document that separately.",
       },
     ],
   },
